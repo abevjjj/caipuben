@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>菜谱本</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+XiaoWei&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #faf6f0;
+  --paper: #fffdf8;
+  --ink: #2c2416;
+  --ink-light: #7a6a52;
+  --orange: #d4651a;
+  --orange-light: #f0a96a;
+  --green: #3d6b4f;
+  --green-light: #7ab08c;
+  --red: #c0392b;
+  --blue: #2563a8;
+  --border: #e8dcc8;
+  --shadow: rgba(44,36,22,0.10);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --nav-h: 56px;
+  /* iOS safe area */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { height: 100%; }
+body {
+  height: 100%;
+  background: var(--bg);
+  font-family: 'Noto Serif SC', serif;
+  color: var(--ink);
+  overflow: hidden;
+  /* prevent iOS rubber-band on body */
+  position: fixed; width: 100%;
+}
+
+/* ── App Shell ── */
+#app {
+  display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh;   /* dynamic viewport height */
+  max-width: 480px; margin: 0 auto;
+  background: var(--bg);
+}
+
+/* ── Header ── */
+header {
+  flex-shrink: 0;
+  background: var(--paper);
+  border-bottom: 2px solid var(--border);
+  padding: calc(var(--safe-top) + 10px) 16px 10px;
+  display: flex; align-items: center; gap: 10px;
+  position: relative; z-index: 10;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+.header-title { font-family: 'ZCOOL XiaoWei', serif; font-size: 22px; color: var(--orange); flex: 1; letter-spacing: 2px; }
+.header-btn { background: none; border: none; cursor: pointer; padding: 6px; border-radius: 8px; color: var(--ink-light); font-size: 20px; transition: background .15s; }
+.header-btn:hover, .header-btn.active { background: var(--border); color: var(--orange); }
+.login-badge {
+  font-size: 12px; padding: 4px 10px; border-radius: 12px; border: 1.5px solid var(--border);
+  color: var(--ink-light); background: var(--bg); cursor: pointer; transition: all .15s; white-space: nowrap;
+}
+.login-badge.authed { border-color: var(--green-light); color: var(--green); background: #f0faf4; }
+
+/* search bar */
+#search-bar { flex-shrink: 0; display: none; padding: 6px 16px 10px; background: var(--paper); border-bottom: 1px solid var(--border); }
+#search-bar.show { display: block; }
+#search-input {
+  width: 100%; padding: 9px 14px; border: 1.5px solid var(--border); border-radius: 20px;
+  background: var(--bg); font-family: inherit; font-size: 15px; color: var(--ink); outline: none;
+}
+#search-input:focus { border-color: var(--orange); }
+
+/* ── Scrollable content area ── */
+.pages-wrap {
+  flex: 1; overflow: hidden; position: relative; min-height: 0;
+}
+.page {
+  display: none; position: absolute; inset: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 14px 14px 14px;
+  flex-direction: column; gap: 12px;
+}
+.page.active { display: flex; }
+
+/* ── Bottom Nav ── */
+nav {
+  flex-shrink: 0;
+  display: flex;
+  background: var(--paper);
+  border-top: 1.5px solid var(--border);
+  box-shadow: 0 -2px 10px var(--shadow);
+  /* iOS home indicator */
+  padding-bottom: var(--safe-bottom);
+  position: relative; z-index: 10;
+}
+.nav-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 10px 4px 8px; cursor: pointer; border: none; background: none;
+  font-family: 'Noto Serif SC', serif; font-size: 11px; color: var(--ink-light); gap: 3px;
+  transition: color .15s; position: relative; min-height: var(--nav-h);
+}
+.nav-item .icon { font-size: 22px; line-height: 1; }
+.nav-item.active { color: var(--orange); }
+.nav-item.active::after {
+  content: ''; position: absolute; top: 0; left: 20%; right: 20%; height: 2.5px;
+  background: var(--orange); border-radius: 0 0 4px 4px;
+}
+
+/* ── Recipe List ── */
+.recipe-card {
+  background: var(--paper); border: 1.5px solid var(--border); border-radius: var(--radius);
+  padding: 13px 44px 13px 16px; cursor: pointer; transition: transform .12s;
+  box-shadow: 0 2px 6px var(--shadow); position: relative; overflow: hidden; flex-shrink: 0;
+}
+.recipe-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--orange-light); border-radius: 4px 0 0 4px; }
+.recipe-card:active { transform: scale(.98); }
+.recipe-card h3 { font-family: 'ZCOOL XiaoWei', serif; font-size: 18px; color: var(--ink); margin-bottom: 4px; }
+.recipe-meta { font-size: 12px; color: var(--ink-light); display: flex; gap: 10px; flex-wrap: wrap; }
+.card-del-btn {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; color: #ccc; font-size: 18px; cursor: pointer;
+  padding: 6px 8px; border-radius: 6px; transition: color .15s, background .15s; display: none;
+}
+.card-del-btn.vis { display: block; }
+.card-del-btn:active { color: var(--red); background: #ffeaea; }
+.empty-state { text-align: center; color: var(--ink-light); padding: 60px 20px; font-size: 15px; line-height: 2; }
+.empty-icon { font-size: 48px; display: block; margin-bottom: 12px; }
+
+/* ── Title Bar (scale/steps) ── */
+.title-bar {
+  background: var(--paper); border-radius: var(--radius); padding: 13px 14px;
+  border: 1.5px solid var(--border); box-shadow: 0 2px 6px var(--shadow); flex-shrink: 0;
+}
+.title-bar h2 { font-family: 'ZCOOL XiaoWei', serif; font-size: 21px; margin-bottom: 9px; }
+.title-bar h2.orange { color: var(--orange); }
+.title-bar h2.green  { color: var(--green); }
+
+.quick-btns { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.q-btn {
+  padding: 6px 13px; border-radius: 20px; border: 1.5px solid var(--border);
+  background: var(--bg); font-family: inherit; font-size: 13px; cursor: pointer; color: var(--ink-light);
+  transition: all .15s; font-weight: 600;
+}
+.q-btn:active, .q-btn.active { background: var(--orange); border-color: var(--orange); color: #fff; }
+.q-btn.green-btn { border-color: var(--green-light); color: var(--green); }
+.q-btn.green-btn:active { background: var(--green); border-color: var(--green); color: #fff; }
+.q-btn.blue-btn  { border-color: #bfdbfe; color: var(--blue); }
+.q-btn.blue-btn:active  { background: var(--blue); border-color: var(--blue); color: #fff; }
+.reset-btn {
+  padding: 6px 13px; border-radius: 20px; border: 1.5px solid var(--green-light);
+  background: var(--bg); font-family: inherit; font-size: 13px; cursor: pointer; color: var(--green); transition: all .15s;
+}
+.reset-btn:active { background: var(--green); color: #fff; }
+
+/* print btn */
+.print-btn {
+  padding: 6px 13px; border-radius: 20px; border: 1.5px solid #bfdbfe;
+  background: var(--bg); font-family: inherit; font-size: 13px; cursor: pointer; color: var(--blue);
+  transition: all .15s; display: none;
+}
+.print-btn.vis { display: block; }
+.print-btn:active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+.edit-btn {
+  padding: 6px 13px; border-radius: 20px; border: 1.5px solid var(--border);
+  background: var(--bg); font-family: inherit; font-size: 13px; cursor: pointer; color: var(--ink-light);
+  transition: all .15s; display: none;
+}
+.edit-btn.vis { display: block; }
+.edit-btn:active { border-color: var(--blue); color: var(--blue); }
+
+/* ── Ingredients ── */
+.ingredients-grid { display: flex; flex-direction: column; gap: 8px; }
+.ingredient-row {
+  background: var(--paper); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px 13px; display: flex; align-items: center; gap: 9px;
+  box-shadow: 0 1px 4px var(--shadow); transition: border .15s; flex-shrink: 0;
+}
+.ingredient-row.editing { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(212,101,26,.12); }
+.ing-name { flex: 1; font-size: 15px; }
+.ing-input {
+  width: 78px; padding: 5px 7px; border: 1.5px solid var(--border); border-radius: 8px;
+  font-family: inherit; font-size: 15px; color: var(--ink); text-align: right; background: var(--bg);
+  outline: none; transition: border .15s;
+}
+.ing-input:focus { border-color: var(--orange); }
+.ing-unit { min-width: 28px; font-size: 13px; color: var(--ink-light); }
+
+/* ── Steps ── */
+.step-item {
+  background: var(--paper); border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 13px 14px; display: flex; gap: 11px; align-items: flex-start;
+  box-shadow: 0 1px 4px var(--shadow); flex-shrink: 0;
+}
+.step-num {
+  min-width: 27px; height: 27px; background: var(--green); color: #fff; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; flex-shrink: 0;
+}
+.step-text { font-size: 15px; line-height: 1.75; color: var(--ink); flex: 1; }
+
+/* ── Input page ── */
+#page-input { gap: 13px; }
+.input-page-title { font-family: 'ZCOOL XiaoWei', serif; font-size: 20px; color: var(--orange); flex-shrink: 0; }
+.input-hint {
+  background: #fff8f0; border: 1.5px dashed var(--orange-light); border-radius: var(--radius-sm);
+  padding: 11px 13px; font-size: 13px; color: var(--ink-light); line-height: 1.9; flex-shrink: 0;
+}
+.input-hint code { background: var(--border); padding: 1px 5px; border-radius: 4px; font-family: monospace; color: var(--orange); }
+#recipe-textarea {
+  width: 100%; min-height: 200px; padding: 11px 13px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--paper); font-family: 'Noto Serif SC', serif; font-size: 14px; color: var(--ink);
+  line-height: 1.8; outline: none; resize: vertical; flex-shrink: 0;
+}
+#recipe-textarea:focus { border-color: var(--orange); }
+.submit-btn {
+  width: 100%; padding: 13px; background: var(--orange); color: #fff; border: none; border-radius: var(--radius-sm);
+  font-family: 'ZCOOL XiaoWei', serif; font-size: 18px; cursor: pointer; letter-spacing: 2px;
+  box-shadow: 0 4px 14px rgba(212,101,26,.3); flex-shrink: 0;
+}
+.submit-btn:active { background: #b5561a; }
+.cancel-edit-btn {
+  width: 100%; padding: 11px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg); font-family: inherit; font-size: 15px; cursor: pointer; color: var(--ink-light); flex-shrink: 0;
+}
+
+/* ── Settings page ── */
+#page-settings { gap: 14px; }
+.settings-section {
+  background: var(--paper); border: 1.5px solid var(--border); border-radius: var(--radius);
+  overflow: hidden; box-shadow: 0 2px 6px var(--shadow); flex-shrink: 0;
+}
+.settings-section-title {
+  font-family: 'ZCOOL XiaoWei', serif; font-size: 15px; color: var(--ink-light);
+  padding: 10px 14px 6px; border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.settings-row {
+  padding: 13px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border);
+}
+.settings-row:last-child { border-bottom: none; }
+.settings-label { flex: 1; font-size: 15px; color: var(--ink); }
+.settings-sublabel { font-size: 12px; color: var(--ink-light); margin-top: 2px; }
+.settings-input {
+  width: 150px; padding: 7px 10px; border: 1.5px solid var(--border); border-radius: 8px;
+  font-family: inherit; font-size: 14px; color: var(--ink); background: var(--bg); outline: none; text-align: right;
+}
+.settings-input:focus { border-color: var(--orange); }
+.settings-input.wide { width: 200px; }
+.settings-btn {
+  padding: 8px 16px; border-radius: 10px; border: 1.5px solid var(--border);
+  background: var(--bg); font-family: inherit; font-size: 14px; cursor: pointer; color: var(--ink-light);
+  transition: all .15s; white-space: nowrap;
+}
+.settings-btn:active { background: var(--orange); border-color: var(--orange); color: #fff; }
+.settings-btn.danger:active { background: var(--red); border-color: var(--red); color: #fff; }
+.settings-btn.green:active { background: var(--green); border-color: var(--green); color: #fff; }
+.save-settings-btn {
+  width: 100%; padding: 13px; background: var(--green); color: #fff; border: none; border-radius: var(--radius-sm);
+  font-family: 'ZCOOL XiaoWei', serif; font-size: 17px; cursor: pointer; letter-spacing: 2px;
+  box-shadow: 0 4px 14px rgba(61,107,79,.25); flex-shrink: 0;
+}
+.save-settings-btn:active { background: #2d5239; }
+.printer-status { font-size: 13px; padding: 2px 0; }
+.printer-status.ok  { color: var(--green); }
+.printer-status.err { color: var(--red); }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; bottom: calc(var(--safe-bottom) + var(--nav-h) + 12px); left: 50%;
+  transform: translateX(-50%) translateY(16px);
+  background: rgba(44,36,22,.92); color: #fff; padding: 9px 20px; border-radius: 20px;
+  font-size: 14px; opacity: 0; transition: opacity .22s, transform .22s;
+  pointer-events: none; z-index: 400; white-space: nowrap; max-width: 90vw; text-align: center;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ── Modals ── */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(44,36,22,.5); z-index: 200;
+  align-items: flex-end; justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal-box {
+  background: var(--paper); width: 100%; max-width: 480px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding: 20px 20px calc(20px + var(--safe-bottom));
+  animation: slideUp .22s ease;
+}
+@keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.modal-title { font-family: 'ZCOOL XiaoWei', serif; font-size: 18px; margin-bottom: 12px; }
+.modal-body { font-size: 15px; color: var(--ink-light); line-height: 1.7; }
+.modal-btns { display: flex; gap: 10px; margin-top: 16px; }
+.modal-cancel  { flex: 1; padding: 12px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--bg); font-family: inherit; font-size: 15px; cursor: pointer; }
+.modal-ok-del  { flex: 1; padding: 12px; border: none; border-radius: 10px; background: var(--red); color: #fff; font-family: inherit; font-size: 15px; cursor: pointer; }
+.modal-ok      { flex: 1; padding: 12px; border: none; border-radius: 10px; background: var(--orange); color: #fff; font-family: inherit; font-size: 15px; cursor: pointer; }
+.pw-input {
+  width: 100%; padding: 11px 14px; border: 1.5px solid var(--border); border-radius: 10px;
+  font-family: inherit; font-size: 16px; color: var(--ink); background: var(--bg); outline: none;
+  letter-spacing: 3px;
+}
+.pw-input:focus { border-color: var(--orange); }
+.pw-error { font-size: 13px; color: var(--red); margin-top: 6px; min-height: 18px; }
+
+/* scrollbar */
+.page::-webkit-scrollbar { width: 3px; }
+.page::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <span class="header-title">📖 菜谱本</span>
+    <button class="header-btn" id="search-toggle-btn">🔍</button>
+    <span class="login-badge" id="login-badge">登录</span>
+  </header>
+  <div id="search-bar">
+    <input type="search" id="search-input" placeholder="搜索菜名…" autocomplete="off">
+  </div>
+
+  <div class="pages-wrap">
+
+    <!-- 菜谱列表 -->
+    <div class="page active" id="page-list">
+      <div id="recipe-list-container"></div>
+    </div>
+
+    <!-- 用量计算 -->
+    <div class="page" id="page-scale">
+      <div class="title-bar">
+        <h2 class="orange" id="scale-title"></h2>
+        <div class="quick-btns">
+          <button class="q-btn active" data-mul="1">×1</button>
+          <button class="q-btn" data-mul="2">×2</button>
+          <button class="q-btn" data-mul="3">×3</button>
+          <button class="reset-btn" id="reset-btn">重置</button>
+          <button class="edit-btn" id="edit-recipe-btn">✏️ 编辑</button>
+          <button class="print-btn" id="print-btn">🖨️ 打印</button>
+          <button class="q-btn green-btn" id="steps-btn">步骤 ▶</button>
+        </div>
+      </div>
+      <div class="ingredients-grid" id="ingredients-grid"></div>
+    </div>
+
+    <!-- 步骤 -->
+    <div class="page" id="page-steps">
+      <div class="title-bar">
+        <h2 class="green" id="steps-title"></h2>
+      </div>
+      <div id="steps-list"></div>
+    </div>
+
+    <!-- 录入/编辑 -->
+    <div class="page" id="page-input">
+      <div class="input-page-title" id="input-page-title">✏️ 录入菜谱</div>
+      <div class="input-hint" id="input-hint">
+        粘贴以下格式文本，点击保存即可：<br>
+        <code>#菜名</code><br>
+        <code>原料:用量</code>（默认克，可加单位如 <code>鸡蛋(个):2</code>）<br>
+        <code>{ 步骤1 步骤2 … }</code>
+      </div>
+      <textarea id="recipe-textarea" placeholder="#西红柿炒鸡蛋&#10;西红柿:300&#10;糖:20&#10;盐:2&#10;鸡精:2&#10;鸡蛋(个):2&#10;{&#10;1、西红柿洗干净去皮，切块&#10;2、把鸡蛋炒嫩，盛出来备用&#10;3、炒西红柿、加入所有调料&#10;4、放入炒好的鸡蛋、拌匀出锅&#10;}"></textarea>
+      <button class="submit-btn" id="save-recipe-btn">保 存 菜 谱</button>
+      <button class="cancel-edit-btn" id="cancel-edit-btn" style="display:none;">取消</button>
+    </div>
+
+    <!-- 设置 -->
+    <div class="page" id="page-settings">
+      <div class="settings-section">
+        <div class="settings-section-title">🖨️ 热敏打印机</div>
+        <div class="settings-row">
+          <div>
+            <div class="settings-label">打印机 IP</div>
+            <div class="settings-sublabel">TCP 9100 端口直连</div>
+          </div>
+          <input class="settings-input wide" type="text" id="printer-ip-input" placeholder="192.168.1.xxx" inputmode="url" autocomplete="off">
+        </div>
+        <div class="settings-row">
+          <div class="settings-label">端口</div>
+          <input class="settings-input" type="number" id="printer-port-input" value="9100" min="1" max="65535">
+        </div>
+        <div class="settings-row" style="gap:8px;">
+          <button class="settings-btn green" id="test-printer-btn">测试连接</button>
+          <span class="printer-status" id="printer-status"></span>
+        </div>
+      </div>
+
+      <button class="save-settings-btn" id="save-settings-btn">保 存 设 置</button>
+
+      <div class="settings-section">
+        <div class="settings-section-title">👤 账号</div>
+        <div class="settings-row">
+          <div class="settings-label" id="account-status-label">未登录</div>
+          <button class="settings-btn" id="account-action-btn">登录</button>
+        </div>
+      </div>
+
+      <div style="height:8px;flex-shrink:0;"></div>
+    </div>
+
+  </div><!-- /pages-wrap -->
+
+  <nav>
+    <button class="nav-item active" data-page="list"     id="nav-list">    <span class="icon">🍳</span>菜谱</button>
+    <button class="nav-item"        data-page="scale"    id="nav-scale">   <span class="icon">⚖️</span>用量</button>
+    <button class="nav-item"        data-page="steps"    id="nav-steps">   <span class="icon">📋</span>步骤</button>
+    <button class="nav-item"        data-page="input"    id="nav-input">   <span class="icon">✏️</span>录入</button>
+    <button class="nav-item"        data-page="settings" id="nav-settings"><span class="icon">⚙️</span>设置</button>
+  </nav>
+</div>
+
+<div id="toast"></div>
+
+<!-- 删除确认 -->
+<div class="modal-overlay" id="delete-modal">
+  <div class="modal-box">
+    <div class="modal-title" style="color:var(--red);">🗑️ 删除菜谱</div>
+    <div class="modal-body" id="delete-msg"></div>
+    <div class="modal-btns">
+      <button class="modal-cancel" id="delete-cancel">取消</button>
+      <button class="modal-ok-del" id="delete-confirm">删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- 登录 -->
+<div class="modal-overlay" id="login-modal">
+  <div class="modal-box">
+    <div class="modal-title" style="color:var(--orange);">🔑 请输入密码</div>
+    <input class="pw-input" type="password" id="pw-input" placeholder="密码" autocomplete="current-password">
+    <div class="pw-error" id="pw-error"></div>
+    <div class="modal-btns">
+      <button class="modal-cancel" id="login-cancel">取消</button>
+      <button class="modal-ok" id="login-confirm">登 录</button>
+    </div>
+  </div>
+</div>
+
+<!-- 退出确认 -->
+<div class="modal-overlay" id="logout-modal">
+  <div class="modal-box">
+    <div class="modal-title">👤 已登录</div>
+    <div class="modal-body">是否退出登录？退出后无法进行添加、编辑、删除操作。</div>
+    <div class="modal-btns">
+      <button class="modal-cancel" id="logout-cancel">取消</button>
+      <button class="modal-ok-del" id="logout-confirm">退出登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- 打印确认 -->
+<div class="modal-overlay" id="print-modal">
+  <div class="modal-box">
+    <div class="modal-title" style="color:var(--blue);">🖨️ 打印菜谱</div>
+    <div class="modal-body" id="print-modal-body"></div>
+    <div class="modal-btns">
+      <button class="modal-cancel" id="print-cancel">取消</button>
+      <button class="modal-ok" id="print-confirm" style="background:var(--blue);">打 印</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  State
+// ══════════════════════════════════════════
+let recipes      = [];
+let currentRecipe = null;
+let baseMultiplier = 1;
+let pendingDeleteId = null;
+let isLoggedIn   = false;
+let editingId    = null;   // null = add, number = edit
+let loginCallback = null;
+
+// ══════════════════════════════════════════
+//  Toast
+// ══════════════════════════════════════════
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+// ══════════════════════════════════════════
+//  API
+// ══════════════════════════════════════════
+async function api(method, path, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'}, credentials: 'same-origin' };
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const res  = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+// ══════════════════════════════════════════
+//  Auth
+// ══════════════════════════════════════════
+async function checkAuth() {
+  const { data } = await api('GET', '/api/auth-status');
+  isLoggedIn = !!data.logged_in;
+  updateAuthUI();
+}
+
+function updateAuthUI() {
+  const badge = document.getElementById('login-badge');
+  const label = document.getElementById('account-status-label');
+  const btn   = document.getElementById('account-action-btn');
+  if (isLoggedIn) {
+    badge.textContent = '✓ 已登录'; badge.classList.add('authed');
+    label.textContent = '已登录'; btn.textContent = '退出';
+  } else {
+    badge.textContent = '登录'; badge.classList.remove('authed');
+    label.textContent = '未登录'; btn.textContent = '登录';
+  }
+  document.querySelectorAll('.card-del-btn').forEach(b => b.classList.toggle('vis', isLoggedIn));
+  document.getElementById('edit-recipe-btn').classList.toggle('vis', isLoggedIn);
+  document.getElementById('print-btn').classList.toggle('vis', isLoggedIn);
+}
+
+document.getElementById('login-badge').addEventListener('click', () => {
+  if (isLoggedIn) openModal('logout-modal'); else openLoginModal();
+});
+document.getElementById('account-action-btn').addEventListener('click', () => {
+  if (isLoggedIn) openModal('logout-modal'); else openLoginModal();
+});
+
+function openLoginModal(cb) {
+  loginCallback = cb || null;
+  document.getElementById('pw-input').value = '';
+  document.getElementById('pw-error').textContent = '';
+  openModal('login-modal');
+  setTimeout(() => document.getElementById('pw-input').focus(), 160);
+}
+
+document.getElementById('login-cancel').addEventListener('click',  () => closeModal('login-modal'));
+document.getElementById('login-confirm').addEventListener('click', doLogin);
+document.getElementById('pw-input').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+async function doLogin() {
+  const pw = document.getElementById('pw-input').value;
+  if (!pw) { document.getElementById('pw-error').textContent = '请输入密码'; return; }
+  const { ok, data } = await api('POST', '/api/login', { password: pw });
+  if (ok) {
+    isLoggedIn = true; updateAuthUI();
+    closeModal('login-modal'); showToast('登录成功 ✓');
+    if (loginCallback) { const cb = loginCallback; loginCallback = null; cb(); }
+  } else {
+    document.getElementById('pw-error').textContent = data.error || '密码错误';
+    document.getElementById('pw-input').select();
+  }
+}
+
+document.getElementById('logout-cancel').addEventListener('click',  () => closeModal('logout-modal'));
+document.getElementById('logout-confirm').addEventListener('click', async () => {
+  await api('POST', '/api/logout');
+  isLoggedIn = false; updateAuthUI();
+  closeModal('logout-modal'); showToast('已退出登录');
+});
+
+function requireLogin(cb) { if (isLoggedIn) cb(); else openLoginModal(cb); }
+
+// ══════════════════════════════════════════
+//  Modal helpers
+// ══════════════════════════════════════════
+function openModal(id)  { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+['delete-modal','login-modal','logout-modal','print-modal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => {
+    if (e.target.id === id) closeModal(id);
+  });
+});
+
+// ══════════════════════════════════════════
+//  Navigation
+// ══════════════════════════════════════════
+function switchPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  if (name !== 'list') {
+    document.getElementById('search-bar').classList.remove('show');
+    document.getElementById('search-toggle-btn').classList.remove('active');
+  }
+}
+
+document.querySelectorAll('.nav-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.page === 'input') enterAddMode();
+    else switchPage(btn.dataset.page);
+  });
+});
+
+// ══════════════════════════════════════════
+//  Search
+// ══════════════════════════════════════════
+document.getElementById('search-toggle-btn').addEventListener('click', () => {
+  const bar = document.getElementById('search-bar');
+  const showing = bar.classList.toggle('show');
+  document.getElementById('search-toggle-btn').classList.toggle('active', showing);
+  if (showing) { switchPage('list'); document.getElementById('search-input').focus(); }
+  else { document.getElementById('search-input').value = ''; renderList(); }
+});
+document.getElementById('search-input').addEventListener('input', renderList);
+
+// ══════════════════════════════════════════
+//  Recipe list
+// ══════════════════════════════════════════
+async function fetchRecipes() {
+  const { ok, data } = await api('GET', '/api/recipes');
+  if (ok) { recipes = data; renderList(); }
+  else showToast('加载菜谱失败');
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function renderList() {
+  const q   = document.getElementById('search-input').value.trim().toLowerCase();
+  const con = document.getElementById('recipe-list-container');
+  const list = q ? recipes.filter(r => r.title.toLowerCase().includes(q)) : recipes;
+  if (!list.length) {
+    con.innerHTML = `<div class="empty-state"><span class="empty-icon">🍽️</span>${q ? '没有找到相关菜谱' : '还没有菜谱\n登录后点击「录入」添加第一道菜'}</div>`;
+    return;
+  }
+  con.innerHTML = list.map(r => `
+    <div class="recipe-card" data-id="${r.id}" style="margin-bottom:10px;">
+      <h3>${esc(r.title)}</h3>
+      <div class="recipe-meta">
+        <span>🥬 ${r.ingredients.length} 种原料</span>
+        ${r.steps&&r.steps.length?`<span>📝 ${r.steps.length} 个步骤</span>`:''}
+      </div>
+      <button class="card-del-btn ${isLoggedIn?'vis':''}" data-del="${r.id}">✕</button>
+    </div>`).join('');
+  con.querySelectorAll('.recipe-card').forEach(card => {
+    card.addEventListener('click', e => { if (!e.target.closest('.card-del-btn')) openRecipe(+card.dataset.id); });
+  });
+  con.querySelectorAll('.card-del-btn').forEach(btn => {
+    btn.addEventListener('click', e => { e.stopPropagation(); requireLogin(() => confirmDelete(+btn.dataset.del)); });
+  });
+}
+
+// ══════════════════════════════════════════
+//  Open recipe → scale page
+// ══════════════════════════════════════════
+function openRecipe(id) {
+  currentRecipe = recipes.find(r => r.id === id);
+  if (!currentRecipe) return;
+  baseMultiplier = 1;
+  renderScale();
+  switchPage('scale');
+}
+
+// ══════════════════════════════════════════
+//  Scale
+// ══════════════════════════════════════════
+function fmtAmt(val, unit) {
+  if ((unit==='g'||unit==='克') && val>=1000)   return { v: +(val/1000).toFixed(2), u: 'kg' };
+  if ((unit==='ml'||unit==='毫升') && val>=1000) return { v: +(val/1000).toFixed(2), u: 'L' };
+  return { v: +val.toFixed(2), u: unit };
+}
+
+function renderScale(mul) {
+  if (!currentRecipe) return;
+  if (mul !== undefined) baseMultiplier = mul;
+  document.getElementById('scale-title').textContent = currentRecipe.title;
+  document.querySelectorAll('.q-btn[data-mul]').forEach(b =>
+    b.classList.toggle('active', +b.dataset.mul === baseMultiplier));
+  document.getElementById('edit-recipe-btn').classList.toggle('vis', isLoggedIn);
+  document.getElementById('print-btn').classList.toggle('vis', isLoggedIn);
+
+  document.getElementById('ingredients-grid').innerHTML =
+    currentRecipe.ingredients.map((ing, i) => {
+      const {v, u} = fmtAmt(ing.base * baseMultiplier, ing.unit);
+      return `<div class="ingredient-row" data-index="${i}">
+        <span class="ing-name">${esc(ing.name)}</span>
+        <input class="ing-input" type="number" inputmode="decimal" min="0" step="any" value="${v}" data-index="${i}">
+        <span class="ing-unit">${u}</span>
+      </div>`;
+    }).join('');
+
+  document.querySelectorAll('.ing-input').forEach(inp => {
+    inp.addEventListener('focus', () => inp.closest('.ingredient-row').classList.add('editing'));
+    inp.addEventListener('blur',  () => inp.closest('.ingredient-row').classList.remove('editing'));
+    inp.addEventListener('input', () => onIngChange(inp));
+  });
+}
+
+function onIngChange(inp) {
+  const idx = +inp.dataset.index;
+  const ing = currentRecipe.ingredients[idx];
+  let val   = parseFloat(inp.value);
+  if (isNaN(val) || val < 0) return;
+  const dispUnit = inp.closest('.ingredient-row').querySelector('.ing-unit').textContent;
+  if (dispUnit === 'kg' && (ing.unit==='g'||ing.unit==='克'))     val *= 1000;
+  if (dispUnit === 'L'  && (ing.unit==='ml'||ing.unit==='毫升'))  val *= 1000;
+  const ratio = ing.base ? val / ing.base : 0;
+  baseMultiplier = ratio;
+  document.querySelectorAll('.ing-input').forEach(inp2 => {
+    if (+inp2.dataset.index === idx) return;
+    const o = currentRecipe.ingredients[+inp2.dataset.index];
+    const {v, u} = fmtAmt(o.base * ratio, o.unit);
+    inp2.value = v;
+    inp2.closest('.ingredient-row').querySelector('.ing-unit').textContent = u;
+  });
+  document.querySelectorAll('.q-btn[data-mul]').forEach(b =>
+    b.classList.toggle('active', Math.abs(+b.dataset.mul - ratio) < 0.001));
+}
+
+document.querySelectorAll('.q-btn[data-mul]').forEach(b =>
+  b.addEventListener('click', () => renderScale(+b.dataset.mul)));
+document.getElementById('reset-btn').addEventListener('click', () => renderScale(1));
+document.getElementById('steps-btn').addEventListener('click', () => {
+  if (!currentRecipe) return; renderSteps(); switchPage('steps');
+});
+document.getElementById('edit-recipe-btn').addEventListener('click', () => {
+  if (!currentRecipe) return; requireLogin(() => enterEditMode(currentRecipe));
+});
+
+// ══════════════════════════════════════════
+//  Print
+// ══════════════════════════════════════════
+document.getElementById('print-btn').addEventListener('click', () => {
+  if (!currentRecipe) return;
+  requireLogin(() => {
+    const mul = baseMultiplier;
+    const mulStr = mul === 1 ? '原始用量' : `×${+mul.toFixed(2)} 倍用量`;
+    document.getElementById('print-modal-body').textContent =
+      `打印「${currentRecipe.title}」（${mulStr}）到热敏打印机？`;
+    openModal('print-modal');
+  });
+});
+document.getElementById('print-cancel').addEventListener('click',  () => closeModal('print-modal'));
+document.getElementById('print-confirm').addEventListener('click', async () => {
+  closeModal('print-modal');
+  showToast('发送打印中…');
+  const { ok, data } = await api('POST', `/api/print/${currentRecipe.id}`, { multiplier: baseMultiplier });
+  if (ok) showToast('🖨️ 打印成功 ✓');
+  else    showToast('打印失败：' + (data.error || '未知错误'));
+});
+
+// ══════════════════════════════════════════
+//  Steps
+// ══════════════════════════════════════════
+function renderSteps() {
+  if (!currentRecipe) return;
+  document.getElementById('steps-title').textContent = currentRecipe.title;
+  const list = document.getElementById('steps-list');
+  if (!currentRecipe.steps || !currentRecipe.steps.length) {
+    list.innerHTML = '<div class="empty-state" style="padding:40px 0;"><span class="empty-icon">📭</span>这道菜没有录入步骤</div>';
+    return;
+  }
+  list.innerHTML = currentRecipe.steps.map((s, i) => `
+    <div class="step-item" style="margin-bottom:10px;">
+      <div class="step-num">${i+1}</div>
+      <div class="step-text">${esc(s.replace(/^\d+[、.。\s]*/,''))}</div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════
+//  Parse recipe text
+// ══════════════════════════════════════════
+function parseRecipeText(text) {
+  text = text.trim();
+  const titleM = text.match(/^#(.+)/m);
+  if (!titleM) throw new Error('缺少菜名，请以 #菜名 开头');
+  const title = titleM[1].trim();
+  const stepsM = text.match(/\{([\s\S]*?)\}/);
+  const steps  = stepsM ? stepsM[1].split('\n').map(s=>s.trim()).filter(Boolean) : [];
+  const ingSec = text.replace(/^#.+\n?/m,'').replace(/\{[\s\S]*?\}/,'').trim();
+  const ingredients = [];
+  for (const line of ingSec.split('\n')) {
+    const l = line.trim(); if (!l) continue;
+    const m = l.match(/^(.+?):(.+)$/); if (!m) continue;
+    let name = m[1].trim(), unit = 'g';
+    const um = name.match(/^(.+?)\((.+?)\)$/);
+    if (um) { name = um[1].trim(); unit = um[2].trim(); }
+    const base = parseFloat(m[2]);
+    if (isNaN(base)) continue;
+    ingredients.push({ name, base, unit });
+  }
+  if (!ingredients.length) throw new Error('未找到原料，请检查格式');
+  return { title, ingredients, steps };
+}
+
+// ══════════════════════════════════════════
+//  Input / Edit modes
+// ══════════════════════════════════════════
+function enterAddMode() {
+  editingId = null;
+  document.getElementById('input-page-title').textContent = '✏️ 录入菜谱';
+  document.getElementById('input-hint').style.display = 'block';
+  document.getElementById('recipe-textarea').value = '';
+  document.getElementById('save-recipe-btn').textContent = '保 存 菜 谱';
+  document.getElementById('cancel-edit-btn').style.display = 'none';
+  switchPage('input');
+}
+
+function enterEditMode(recipe) {
+  editingId = recipe.id;
+  document.getElementById('input-page-title').textContent = `✏️ 编辑「${recipe.title}」`;
+  document.getElementById('input-hint').style.display = 'none';
+  let txt = `#${recipe.title}\n`;
+  for (const ing of recipe.ingredients)
+    txt += (ing.unit && ing.unit !== 'g' ? `${ing.name}(${ing.unit})` : ing.name) + ':' + ing.base + '\n';
+  if (recipe.steps && recipe.steps.length)
+    txt += '{\n' + recipe.steps.join('\n') + '\n}';
+  document.getElementById('recipe-textarea').value = txt.trim();
+  document.getElementById('save-recipe-btn').textContent = '保 存 修 改';
+  document.getElementById('cancel-edit-btn').style.display = 'block';
+  switchPage('input');
+}
+
+document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+  enterAddMode();
+  if (currentRecipe) switchPage('scale'); else switchPage('list');
+});
+
+document.getElementById('save-recipe-btn').addEventListener('click', () => {
+  requireLogin(async () => {
+    const text = document.getElementById('recipe-textarea').value;
+    if (!text.trim()) { showToast('请输入菜谱内容'); return; }
+    let parsed;
+    try { parsed = parseRecipeText(text); } catch(e) { showToast('格式错误：'+e.message); return; }
+    if (editingId !== null) {
+      const { ok, data } = await api('PUT', `/api/recipes/${editingId}`, parsed);
+      if (ok) {
+        const idx = recipes.findIndex(r => r.id === editingId);
+        if (idx !== -1) recipes[idx] = data.recipe;
+        currentRecipe = data.recipe;
+        renderList(); showToast(`「${parsed.title}」已更新 ✓`);
+        setTimeout(() => { renderScale(); switchPage('scale'); }, 600);
+      } else showToast(data.error || '保存失败');
+    } else {
+      const { ok, data } = await api('POST', '/api/recipes', parsed);
+      if (ok) {
+        recipes.unshift(data.recipe); renderList();
+        document.getElementById('recipe-textarea').value = '';
+        showToast(`「${parsed.title}」已保存 ✓`);
+        setTimeout(() => switchPage('list'), 700);
+      } else showToast(data.error || '保存失败');
+    }
+  });
+});
+
+// ══════════════════════════════════════════
+//  Delete
+// ══════════════════════════════════════════
+function confirmDelete(id) {
+  const r = recipes.find(x => x.id === id); if (!r) return;
+  pendingDeleteId = id;
+  document.getElementById('delete-msg').textContent = `确定要删除「${r.title}」吗？此操作不可恢复。`;
+  openModal('delete-modal');
+}
+document.getElementById('delete-cancel').addEventListener('click',  () => closeModal('delete-modal'));
+document.getElementById('delete-confirm').addEventListener('click', async () => {
+  if (!pendingDeleteId) return;
+  const r = recipes.find(x => x.id === pendingDeleteId);
+  const { ok, data } = await api('DELETE', `/api/recipes/${pendingDeleteId}`);
+  if (ok) {
+    recipes = recipes.filter(x => x.id !== pendingDeleteId);
+    if (currentRecipe && currentRecipe.id === pendingDeleteId) currentRecipe = null;
+    renderList(); showToast(`已删除「${r?.title||'菜谱'}」`);
+  } else showToast(data.error || '删除失败');
+  closeModal('delete-modal'); pendingDeleteId = null;
+});
+
+// ══════════════════════════════════════════
+//  Settings — printer
+// ══════════════════════════════════════════
+async function loadPrinterSettings() {
+  const { ok, data } = await api('GET', '/api/printer');
+  if (!ok) return;
+  document.getElementById('printer-ip-input').value   = data.printer_ip   || '';
+  document.getElementById('printer-port-input').value = data.printer_port || 9100;
+}
+
+document.getElementById('save-settings-btn').addEventListener('click', () => {
+  requireLogin(async () => {
+    const ip   = document.getElementById('printer-ip-input').value.trim();
+    const port = parseInt(document.getElementById('printer-port-input').value) || 9100;
+    const { ok, data } = await api('POST', '/api/printer', { printer_ip: ip, printer_port: port });
+    if (ok) showToast('设置已保存 ✓');
+    else    showToast(data.error || '保存失败');
+  });
+});
+
+document.getElementById('test-printer-btn').addEventListener('click', () => {
+  requireLogin(async () => {
+    const status = document.getElementById('printer-status');
+    status.textContent = '测试中…'; status.className = 'printer-status';
+    const { ok, data } = await api('POST', '/api/printer/test');
+    if (ok) { status.textContent = '✓ ' + (data.msg||'连接成功'); status.className = 'printer-status ok'; }
+    else    { status.textContent = '✗ ' + (data.error||'失败');   status.className = 'printer-status err'; }
+  });
+});
+
+// ══════════════════════════════════════════
+//  Init
+// ══════════════════════════════════════════
+(async () => {
+  await checkAuth();
+  await fetchRecipes();
+  await loadPrinterSettings();
+})();
+</script>
+</body>
+</html>
