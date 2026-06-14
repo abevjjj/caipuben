@@ -22,7 +22,7 @@ cd caipuben
 pip install -r requirements.txt
 
 # 3. 初始化配置（首次启动自动生成 config.json）
-cp .env.example config.json
+cp config.example.json config.json
 # 编辑 config.json 修改密码、打印机 IP 等
 
 # 4. 启动
