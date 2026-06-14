@@ -159,6 +159,24 @@ nav {
 }
 .reset-btn:active { background: var(--green); color: #fff; }
 
+/* manual multiplier */
+.mul-input-wrap {
+  display: flex; align-items: center; gap: 0;
+  border: 1.5px solid var(--border); border-radius: 20px; overflow: hidden;
+  background: var(--bg); transition: border .15s;
+}
+.mul-input-wrap:focus-within { border-color: var(--orange); }
+.mul-input {
+  width: 56px; padding: 6px 8px 6px 12px; border: none; background: transparent;
+  font-family: inherit; font-size: 13px; color: var(--ink); text-align: right; outline: none;
+}
+.mul-apply-btn {
+  padding: 6px 10px; border: none; border-left: 1.5px solid var(--border);
+  background: transparent; font-family: inherit; font-size: 13px; cursor: pointer;
+  color: var(--ink-light); font-weight: 600; transition: all .15s;
+}
+.mul-apply-btn:active { background: var(--orange); color: #fff; }
+
 /* print btn */
 .print-btn {
   padding: 6px 13px; border-radius: 20px; border: 1.5px solid #bfdbfe;
@@ -191,7 +209,24 @@ nav {
   outline: none; transition: border .15s;
 }
 .ing-input:focus { border-color: var(--orange); }
+.ing-input.target-input { width: 72px; border-color: #bfdbfe; background: #f5f9ff; }
+.ing-input.target-input:focus { border-color: var(--blue); }
 .ing-unit { min-width: 28px; font-size: 13px; color: var(--ink-light); }
+.ing-ratio { min-width: 54px; font-size: 13px; color: var(--ink-light); text-align: right; font-variant-numeric: tabular-nums; }
+
+.ingredient-row.min-ratio { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,168,.12); background: #f5f9ff; }
+.ingredient-row.min-ratio .ing-ratio { color: var(--blue); font-weight: 600; }
+
+.target-hint { font-size: 12px; color: var(--ink-light); margin-bottom: 6px; }
+.target-hint span { color: var(--blue); font-weight: 600; }
+
+.apply-min-btn {
+  padding: 6px 13px; border-radius: 20px; border: 1.5px solid #bfdbfe;
+  background: var(--bg); font-family: inherit; font-size: 13px; cursor: pointer; color: var(--blue);
+  transition: all .15s; font-weight: 600;
+}
+.apply-min-btn:active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.apply-min-btn:disabled { opacity: .45; cursor: default; }
 
 /* ── Steps ── */
 .step-item {
@@ -340,12 +375,18 @@ nav {
           <button class="q-btn active" data-mul="1">×1</button>
           <button class="q-btn" data-mul="2">×2</button>
           <button class="q-btn" data-mul="3">×3</button>
+          <div class="mul-input-wrap">
+            <input class="mul-input" id="mul-input" type="number" inputmode="decimal" min="0.01" step="0.1" value="1" placeholder="倍">
+            <button class="mul-apply-btn" id="mul-apply-btn">应用</button>
+          </div>
           <button class="reset-btn" id="reset-btn">重置</button>
+          <button class="apply-min-btn" id="apply-min-btn" disabled>⇩ 按最小比值缩放</button>
           <button class="edit-btn" id="edit-recipe-btn">✏️ 编辑</button>
           <button class="print-btn" id="print-btn">🖨️ 打印</button>
           <button class="q-btn green-btn" id="steps-btn">步骤 ▶</button>
         </div>
       </div>
+      <div class="target-hint">📐 在「目标」列输入实际用量，系统自动比对比值，<span>蓝色行</span>为最小比值（限制因素）</div>
       <div class="ingredients-grid" id="ingredients-grid"></div>
     </div>
 
@@ -668,10 +709,40 @@ function fmtAmt(val, unit) {
   return { v: +val.toFixed(2), u: unit };
 }
 
+function getTargetRatio(idx) {
+  const ing = currentRecipe.ingredients[idx];
+  const row = document.querySelector(`.ingredient-row[data-index="${idx}"]`);
+  if (!row) return null;
+  const tgt = parseFloat(row.querySelector('.target-input')?.value);
+  if (isNaN(tgt) || tgt <= 0 || !ing.base) return null;
+  return tgt / ing.base;
+}
+
+function refreshRatios() {
+  const rows = document.querySelectorAll('.ingredient-row');
+  let minRatio = Infinity, minIdx = -1;
+  rows.forEach(row => {
+    const idx = +row.dataset.index;
+    const r = getTargetRatio(idx);
+    const ratioEl = row.querySelector('.ing-ratio');
+    if (r !== null) {
+      ratioEl.textContent = '×' + r.toFixed(2);
+      if (r < minRatio) { minRatio = r; minIdx = idx; }
+    } else {
+      ratioEl.textContent = '—';
+    }
+  });
+  rows.forEach(row => row.classList.toggle('min-ratio', +row.dataset.index === minIdx));
+  const btn = document.getElementById('apply-min-btn');
+  if (btn) btn.disabled = (minIdx < 0);
+  return { minRatio, minIdx };
+}
+
 function renderScale(mul) {
   if (!currentRecipe) return;
   if (mul !== undefined) baseMultiplier = mul;
   document.getElementById('scale-title').textContent = currentRecipe.title;
+  document.getElementById('mul-input').value = baseMultiplier.toFixed(2);
   document.querySelectorAll('.q-btn[data-mul]').forEach(b =>
     b.classList.toggle('active', +b.dataset.mul === baseMultiplier));
   document.getElementById('edit-recipe-btn').classList.toggle('vis', isLoggedIn);
@@ -682,16 +753,25 @@ function renderScale(mul) {
       const {v, u} = fmtAmt(ing.base * baseMultiplier, ing.unit);
       return `<div class="ingredient-row" data-index="${i}">
         <span class="ing-name">${esc(ing.name)}</span>
-        <input class="ing-input" type="number" inputmode="decimal" min="0" step="any" value="${v}" data-index="${i}">
+        <input class="ing-input" type="number" inputmode="decimal" min="0" step="any" value="${v}" data-index="${i}" data-role="scaled">
+        <input class="ing-input target-input" type="number" inputmode="decimal" min="0" step="any" placeholder="目标" data-index="${i}" data-role="target">
+        <span class="ing-ratio">—</span>
         <span class="ing-unit">${u}</span>
       </div>`;
     }).join('');
 
-  document.querySelectorAll('.ing-input').forEach(inp => {
+  document.querySelectorAll('.ing-input[data-role="scaled"]').forEach(inp => {
     inp.addEventListener('focus', () => inp.closest('.ingredient-row').classList.add('editing'));
     inp.addEventListener('blur',  () => inp.closest('.ingredient-row').classList.remove('editing'));
     inp.addEventListener('input', () => onIngChange(inp));
   });
+  document.querySelectorAll('.ing-input[data-role="target"]').forEach(inp => {
+    inp.addEventListener('focus', () => inp.closest('.ingredient-row').classList.add('editing'));
+    inp.addEventListener('blur',  () => inp.closest('.ingredient-row').classList.remove('editing'));
+    inp.addEventListener('input', () => onTargetChange(inp));
+  });
+
+  refreshRatios();
 }
 
 function onIngChange(inp) {
@@ -704,7 +784,7 @@ function onIngChange(inp) {
   if (dispUnit === 'L'  && (ing.unit==='ml'||ing.unit==='毫升'))  val *= 1000;
   const ratio = ing.base ? val / ing.base : 0;
   baseMultiplier = ratio;
-  document.querySelectorAll('.ing-input').forEach(inp2 => {
+  document.querySelectorAll('.ing-input[data-role="scaled"]').forEach(inp2 => {
     if (+inp2.dataset.index === idx) return;
     const o = currentRecipe.ingredients[+inp2.dataset.index];
     const {v, u} = fmtAmt(o.base * ratio, o.unit);
@@ -713,11 +793,39 @@ function onIngChange(inp) {
   });
   document.querySelectorAll('.q-btn[data-mul]').forEach(b =>
     b.classList.toggle('active', Math.abs(+b.dataset.mul - ratio) < 0.001));
+  refreshRatios();
 }
+
+function onTargetChange() {
+  const { minRatio, minIdx } = refreshRatios();
+  if (minIdx >= 0) {
+    document.getElementById('print-btn')?.classList.add('vis');
+  }
+}
+
+document.getElementById('apply-min-btn').addEventListener('click', () => {
+  const { minRatio, minIdx } = refreshRatios();
+  if (minIdx < 0) { showToast('请先在各行的「目标」列输入数值'); return; }
+  showToast(`已按最小比值 ×${minRatio.toFixed(2)}（${esc(currentRecipe.ingredients[minIdx].name)}）缩放`);
+  renderScale(minRatio);
+});
 
 document.querySelectorAll('.q-btn[data-mul]').forEach(b =>
   b.addEventListener('click', () => renderScale(+b.dataset.mul)));
 document.getElementById('reset-btn').addEventListener('click', () => renderScale(1));
+
+(function () {
+  const inp = document.getElementById('mul-input');
+  const btn = document.getElementById('mul-apply-btn');
+  function apply() {
+    let v = parseFloat(inp.value);
+    if (isNaN(v) || v <= 0) { inp.value = baseMultiplier.toFixed(2); return; }
+    renderScale(v);
+    inp.value = v.toFixed(2);
+  }
+  btn.addEventListener('click', apply);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') apply(); });
+})();
 document.getElementById('steps-btn').addEventListener('click', () => {
   if (!currentRecipe) return; renderSteps(); switchPage('steps');
 });
